@@ -1,0 +1,56 @@
+---
+- hosts: webservers
+  become: yes
+
+  # Task 4: variables for the application and the Nginx configuration
+  vars:
+    app_name: xyz-blog
+    app_root: html_demo_site-main
+    document_root: /var/www
+    http_port: 80
+    server_name: "{{ ansible_default_ipv4.address }}"
+
+  # Task 5: install Nginx, copy files, deploy config, enable site
+  tasks:
+    - name: Update apt cache and install Nginx
+      apt:
+        name: nginx
+        state: latest
+        update_cache: yes
+
+    - name: Copy website files to the server's document root
+      copy:
+        src: "{{ app_root }}"
+        dest: "{{ document_root }}"
+        mode: preserve
+
+    - name: Apply Nginx template
+      template:
+        src: nginx.conf.j2
+        dest: "/etc/nginx/sites-available/{{ app_name }}"
+      notify: Restart Nginx
+
+    - name: Enable new site
+      file:
+        src: "/etc/nginx/sites-available/{{ app_name }}"
+        dest: "/etc/nginx/sites-enabled/{{ app_name }}"
+        state: link
+      notify: Restart Nginx
+
+    - name: Disable the default Nginx site
+      file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Restart Nginx
+
+    - name: Allow all access to tcp port 80
+      ufw:
+        rule: allow
+        port: "{{ http_port }}"
+        proto: tcp
+
+  handlers:
+    - name: Restart Nginx
+      service:
+        name: nginx
+        state: restarted
